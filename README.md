@@ -1,90 +1,80 @@
-# 🏠 Socioeconomic Classification via ICT Usage Patterns
-### Predicción de Estrato Socioeconómico mediante Machine Learning
+# 🏠 Clasificación Socioeconómica mediante Patrones de Uso de TIC
+### ¿Qué tanto predice el acceso tecnológico de un hogar su estrato socioeconómico?
 
 [![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://python.org)
-[![Scikit-learn](https://img.shields.io/badge/Scikit--learn-Pipeline-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)](https://scikit-learn.org)
-[![XGBoost](https://img.shields.io/badge/XGBoost-Model-009E73?style=for-the-badge)](https://xgboost.readthedocs.io)
+[![scikit-learn](https://img.shields.io/badge/scikit--learn-Pipeline-F7931E?style=for-the-badge&logo=scikitlearn&logoColor=white)](https://scikit-learn.org)
 [![Jupyter](https://img.shields.io/badge/Jupyter-Notebook-F37626?style=for-the-badge&logo=jupyter&logoColor=white)](https://jupyter.org)
 [![Dataset](https://img.shields.io/badge/Dataset-ENDUTIH_2024_(INEGI)-4A90D9?style=for-the-badge)](https://www.inegi.org.mx/programas/endutih/2024/)
-[![Open in Colab](https://img.shields.io/badge/Open_in-Colab-F9AB00?style=for-the-badge&logo=googlecolab&logoColor=white)](https://colab.research.google.com/github/JuanDiego076/socioeconomic-classification-via-ict/blob/main/socioeconomic_classification_ict.ipynb)
 
 ---
 
-## 🎯 Problem Statement
+## 🎯 Planteamiento del Problema
 
-A household's access to ICT services — internet connectivity, TV subscriptions, number of smartphones, type of connection — is a strong proxy for its socioeconomic standing. This project asks: **can we predict a household's socioeconomic stratum purely from its technology profile?**
+El acceso de un hogar a servicios TIC —internet, TV de paga, computadoras, telefonía— suele asociarse con su nivel socioeconómico. Este proyecto pregunta: **¿hasta qué punto se puede predecir el estrato de un hogar únicamente a partir de su perfil de uso de TIC?**
 
-The answer has direct applications in public policy (subsidy targeting, digital inclusion programs) and commercial strategy (market segmentation, telecom product design).
+La respuesta tiene aplicaciones en política pública (focalización de subsidios, programas de inclusión digital) y estrategia comercial (segmentación de mercado).
 
-**Dataset:** ENDUTIH 2024 (INEGI) — Mexico's national household survey on ICT availability and usage.  
-**Scale:** 58,080 households · ~100 ICT variables · multiclass target: `ESTRATO` (socioeconomic stratum)
-
----
-
-## 📊 Results — 5-Model Comparison
-
-All models evaluated with **10-fold Stratified Cross-Validation** on 80% training data, final metrics on a held-out 20% test set.
-
-![Model Comparison Chart](docs/model_comparison.png)
-
-| Model | Accuracy | F1-score (macro) | Notes |
-|---|---|---|---|
-| **Bagging (DT base)** | **97%** | **97%** | 🏆 Best overall — robust to noise |
-| **Random Forest** | **97%** | **96%** | 🥈 Near-identical with hyperparameter tuning |
-| Decision Tree | 95% | 94% | Strong single-model baseline |
-| XGBoost | 93% | 92% | Competitive; sensitive to feature scale |
-| AdaBoost | 70% | 68% | Most affected by class imbalance & nulls |
-
-**Key finding:** Ensemble methods based on decision trees dramatically outperform boosting approaches on this tabular dataset with mixed variable types and missing values — consistent with the broader RF vs. boosting literature on heterogeneous tabular data.
+**Dataset:** ENDUTIH 2024 (INEGI) — Encuesta Nacional sobre Disponibilidad y Uso de TIC en los Hogares de México.
+**Escala:** 58.080 hogares · ~90 variables de TIC · objetivo: `ESTRATO` (nivel socioeconómico).
 
 ---
 
-## 🏛️ Architecture — Sklearn Pipeline
+## 📊 Resultados Principales
+
+Todas las métricas se calculan sobre un **conjunto de prueba (20%)** separado del entrenamiento (`random_state=42`, estratificado).
+
+| Planteamiento | Accuracy | Baseline | F1 (macro) |
+| :--- | :---: | :---: | :---: |
+| **Binario — estrato bajo (1–2) vs. alto (3–4)** | **0.74** | 0.64 | **0.71** |
+| Multiclase — 4 estratos exactos | 0.53 | 0.47 | 0.44 |
+
+**Hallazgo central:** las variables de uso de TIC predicen bien si un hogar es de estrato **bajo o alto** (accuracy 0.74, +10 puntos sobre el baseline), pero **no** permiten distinguir el estrato exacto entre 4 niveles (apenas por encima del baseline). Los niveles intermedios se solapan demasiado en su perfil tecnológico. **El planteamiento del problema importa tanto como el modelo.**
+
+---
+
+## 🔍 Nota Metodológica — Control de Fuga de Datos (Data Leakage)
+
+> Esta sección documenta la decisión técnica más importante del proyecto.
+
+La encuesta ENDUTIH incluye variables de **diseño muestral y geográficas** (`EST_DIS`, `TLOC`, `CVE_ENT`, `CVEGEO`) que el INEGI construye a partir de características del propio hogar. Incluirlas como predictoras **infla el accuracy a ~0.97 de forma artificial**: el modelo memoriza geografía en lugar de aprender de las TIC.
+
+Lo verifiqué cuantitativamente: **al quitar esas variables, el accuracy cae ~50 puntos** (de 0.97 a ~0.47 en multiclase). Eso confirma que el 0.97 era *target leakage*, no aprendizaje real.
+
+Este proyecto **excluye deliberadamente** esas variables. El resultado honesto (0.74 binario) es más bajo pero mide lo que realmente importa: el poder predictivo genuino de las TIC.
+
+---
+
+## 🏛️ Metodología
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                     PREPROCESSING PIPELINE                          │
-│                                                                     │
-│  Raw Features (ENDUTIH 2024)                                        │
-│  58,080 households × ~100 ICT variables                             │
-│         │                                                           │
-│         ▼                                                           │
-│  ┌─────────────────────┐    ┌──────────────────────────────────┐   │
-│  │   NUMERIC BRANCH    │    │      CATEGORICAL BRANCH          │   │
-│  │                     │    │                                  │   │
-│  │  SimpleImputer      │    │  SimpleImputer                   │   │
-│  │  (median)           │    │  (most_frequent)                 │   │
-│  │       ↓             │    │       ↓                          │   │
-│  │  StandardScaler     │    │  OneHotEncoder                   │   │
-│  │                     │    │  (handle_unknown='ignore')       │   │
-│  └────────┬────────────┘    └───────────────┬──────────────────┘   │
-│           └──────────────┬──────────────────┘                      │
-│                          ▼                                          │
-│                   ColumnTransformer                                 │
-│                          ▼                                          │
-│              ┌───────────────────────┐                             │
-│              │      CLASSIFIER       │                             │
-│              │  (5 models compared)  │                             │
-│              └───────────────────────┘                             │
-│                          ▼                                          │
-│              ESTRATO prediction (4 strata)                          │
-└─────────────────────────────────────────────────────────────────────┘
+Datos crudos (58.080 hogares, ~100 variables)
+        │
+        ▼
+Exclusión de IDs, diseño muestral y PROXIES del target  ◄── control de leakage
+        │
+        ▼
+Preprocesamiento (ColumnTransformer)
+   ├─ Numéricas: imputación (mediana) + StandardScaler
+   └─ Categóricas: nulo = categoría 'NA' + OneHotEncoder
+        │
+        ▼
+Modelos comparados: Decision Tree · Bagging · Random Forest · HistGradientBoosting
+        │
+        ▼
+Evaluación: binario (principal) vs. multiclase (contexto)
 ```
 
-**Validation:** `StratifiedKFold(n_splits=10)` — preserves class distribution across folds.  
-**Tuning:** `RandomizedSearchCV(n_iter=30)` on Random Forest + XGBoost independently.  
-**Serialization:** Best model saved via `joblib` for reproducible inference.
+**Tratamiento de nulos:** en una encuesta un nulo suele significar "no aplica" (información útil). En lugar de descartar columnas con muchos nulos, se conservan y el nulo se trata como una categoría más.
 
 ---
 
-## 📁 Project Structure
+## 📁 Estructura del Proyecto
 
 ```
 socioeconomic-classification-via-ict/
-├── socioeconomic_classification_ict.ipynb   # 📓 Full pipeline: EDA → modeling → evaluation
-├── tr_endutih_hogares_anual_2024.csv        # 📦 Source dataset (INEGI ENDUTIH 2024, public)
-├── docs/
-│   └── model_comparison.png                # 📊 5-model results chart
+├── socioeconomic_classification_ict.ipynb   # Notebook completo: EDA → modelado → evaluación
+├── data/
+│   └── tr_endutih_hogares_anual_2024.csv     # Dataset fuente (no versionado)
 ├── requirements.txt
 ├── .gitignore
 └── README.md
@@ -92,57 +82,48 @@ socioeconomic-classification-via-ict/
 
 ---
 
-## ⚙️ Setup & Execution
-
-**Requirements:** Python 3.10+
+## ⚙️ Cómo Ejecutarlo
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/JuanDiego076/socioeconomic-classification-via-ict.git
 cd socioeconomic-classification-via-ict
-
-# 2. Install dependencies
 pip install -r requirements.txt
-
-# 3. Open the notebook
+# Coloca el dataset en: data/tr_endutih_hogares_anual_2024.csv
 jupyter notebook socioeconomic_classification_ict.ipynb
 ```
 
-> **Google Colab:** Click the "Open in Colab" badge above, then mount your Drive and update the `file_path` variable to point to the dataset.
+---
+
+## 🔑 Variables Más Predictivas
+
+Las variables con mayor importancia (por permutación) son coherentes con la intuición socioeconómica:
+
+- **Disponer de internet en el hogar** — el predictor más fuerte
+- **Disponer de computadora**
+- **Uso de celular y telefonía fija**
+- **Tipo de conexión a internet**
+
+Que el modelo se apoye en estas variables (y no en artefactos de diseño muestral) es señal de que aprende una relación real entre acceso tecnológico y nivel socioeconómico.
 
 ---
 
-## 🔑 Key Technical Decisions
+## 📝 Aprendizajes
 
-**ColumnTransformer Pipeline over a single encoder:** ENDUTIH variables mix truly numeric values (device counts, quantity of connections) with binary/coded categoricals (service presence 1/2, connection type codes). A single encoding strategy distorts one or the other. The `ColumnTransformer` applies `StandardScaler` to numeric columns and `OneHotEncoder` to categoricals — all within a single `sklearn.Pipeline`, guaranteeing no data leakage across CV folds.
-
-**Heuristic for categorical detection:** Variables with ≤10 unique numeric values are reclassified as categorical before the pipeline. This captures the pervasive binary (1/2) and ordinal (1/2/3) columns typical of INEGI survey microdata without manual labeling.
-
-**Null handling strategy:** Columns with >70% missing values are dropped pre-pipeline. Remaining nulls are handled inside the pipeline (median imputation for numerics, mode for categoricals) — imputation statistics learned exclusively from training data each fold.
-
-**Why Bagging wins over XGBoost:** Bagging's parallel variance reduction handles sparse post-OHE features and moderate null rates more robustly than AdaBoost/XGBoost's sequential correction. XGBoost's advantage on dense, well-scaled tabular data is neutralized here by the heterogeneous feature space.
-
----
-
-## 📝 Lessons Learned
-
-- AdaBoost's ~70% result confirmed that sequential boosting is fragile under class imbalance + noisy survey variables. Identifying this failure mode early focused effort on the Bagging/RF branch.
-- `StratifiedKFold` is non-negotiable for socioeconomic survey data — ESTRATO distributions in INEGI microdata are far from uniform, and standard KFold would produce biased fold compositions.
-- `RandomizedSearchCV(n_iter=30)` vs. `GridSearchCV` covers the search space in ~1/10th the compute time — adequate for exploratory hyperparameter selection at this scale.
+- **Validar el origen de cada variable antes de confiar en una métrica.** Un accuracy sospechosamente alto (0.97) casi siempre esconde una fuga de datos. Detectarlo y corregirlo es parte del trabajo.
+- **El planteamiento del problema es una palanca de diseño.** Pasar de 4 clases a binario convirtió un resultado cercano al azar en uno con señal útil (0.74).
+- **Un resultado honesto y moderado vale más que uno alto e irreproducible** — especialmente si alguien va a revisar el notebook.
 
 ---
 
 ## 📦 Dataset
 
-**Source:** [ENDUTIH 2024 — INEGI](https://www.inegi.org.mx/programas/endutih/2024/)  
-**Scope:** National survey on ICT availability and usage in Mexican households (2024 annual edition)  
-**License:** Public domain — INEGI open data policy  
-**Shape:** 58,080 households × ~100 variables
+**Fuente:** [ENDUTIH 2024 — INEGI](https://www.inegi.org.mx/programas/endutih/2024/)
+**Licencia:** Datos abiertos — política de datos abiertos del INEGI.
 
 ---
 
-## 👤 Author
+## 👤 Autor
 
-**Juan Diego Taborda Roldán**  
-Telecommunications Engineer · Data Engineer & Data Scientist  
-[LinkedIn](https://www.linkedin.com/in/juandiegotabordaroldan) · [GitHub](https://github.com/JuanDiego076) · [juandiego276@gmail.com](mailto:juandiego276@gmail.com)
+**Juan Diego Taborda Roldán**
+Ingeniero de Telecomunicaciones · Data Scientist & Data Analyst
+[LinkedIn](https://www.linkedin.com/in/juandiegotabordaroldan) · [GitHub](https://github.com/JuanDiego076) · juandiego276@gmail.com
